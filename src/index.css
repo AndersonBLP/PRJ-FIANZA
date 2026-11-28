@@ -1,39 +1,106 @@
 @import "tailwindcss";
 
+/*
+  Paleta cálida y calmada (modo oscuro).
+  Los nombres se conservan de la versión anterior, pero ya no hay rojo ni azul eléctrico:
+  - danger  -> arcilla suave (atención sin alarma)
+  - warning -> ámbar suave
+  - success -> salvia
+*/
 @theme {
-  --color-primary: #3b82f6;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-background: #0f172a;
-  --color-surface: #1e293b;
-  --color-text: #f8fafc;
-  --color-text-muted: #94a3b8;
+  --color-primary: #458069;
+  --color-success: #8fb89a;
+  --color-warning: #e3b15c;
+  --color-danger: #d4a373;
+  --color-background: #1b1815;
+  --color-surface: #26221e;
+  --color-text: #f3ede4;
+  --color-text-muted: #a89f93;
+}
+
+html {
+  background-color: var(--color-background);
+  /* Controles nativos (audio, fechas, listas) en modo oscuro */
+  color-scheme: dark;
 }
 
 body {
   background-color: var(--color-background);
   color: var(--color-text);
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
-  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #root {
-  max-width: 480px;
+  max-width: 560px;
+  height: 100dvh;
   margin: 0 auto;
-  width: 100%;
-  padding: 1rem;
+  padding-top: env(safe-area-inset-top);
   box-sizing: border-box;
 }
 
-/* Utilities */
+/* Foco visible para quien navega con teclado. Va en la capa base para que los campos
+   que ya tienen su propio indicador (borde ámbar con outline-none) puedan desactivarlo. */
+/* Pantallas bajas (iPhone SE y similares): versión compacta de Registrar */
+@custom-variant short (@media (max-height: 700px));
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-warning);
+    outline-offset: 2px;
+  }
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+/* Utilidades usadas por las pantallas */
 .glass {
-  background: rgba(30, 41, 59, 0.7);
+  background: rgba(38, 34, 30, 0.75);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 240, 220, 0.08);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.hide-scrollbar {
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in { animation: fade-in 0.25s ease-out both; }
+.animate-slide-up { animation: slide-up 0.3s ease-out both; }
+.animate-slide-down { animation: slide-down 0.35s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

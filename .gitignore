@@ -1,3 +1,8 @@
+# Variables de entorno (claves)
+.env
+.env.*
+!.env.example
+
 # Logs
 logs
 *.log

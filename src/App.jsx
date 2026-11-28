@@ -1,72 +1,116 @@
-import { useEffect } from 'react';
-import { Routes, Route, NavLink, useLocation } from 'react-router-dom';
-import { useStore } from './store/useStore';
-import { useOfflineSync } from './hooks/useOfflineSync';
-import { Home, PlusCircle, CreditCard } from 'lucide-react';
+import { useEffect } from 'react'
+import { Navigate, Routes, Route, NavLink } from 'react-router-dom'
+import { Bookmark, Leaf, PlusCircle, Settings, Wallet } from 'lucide-react'
+import { useStore } from './store/useStore'
+import { useNotes } from './store/useNotes'
+import { useSaved } from './store/useSaved'
+import { useReminders } from './hooks/useReminders'
+import { useRecurringReminders } from './hooks/useRecurringReminders'
+import ReminderBanner from './components/ReminderBanner'
+import PaymentPrompt from './components/PaymentPrompt'
+import TodayPage from './pages/TodayPage'
+import MoneyPage from './pages/MoneyPage'
+import IncomesPage from './pages/IncomesPage'
+import SubscriptionsPage from './pages/SubscriptionsPage'
+import FixedPaymentsPage from './pages/FixedPaymentsPage'
+import CapturePage from './pages/CapturePage'
+import DebtsPage from './pages/DebtsPage'
+import SettingsPage from './pages/SettingsPage'
+import SavedPage from './pages/SavedPage'
 
-import CapturePage from './pages/CapturePage';
-import DashboardPage from './pages/DashboardPage';
-import DebtsPage from './pages/DebtsPage';
-
-function App() {
-  const { initStore, focusMode } = useStore();
-  const location = useLocation();
-  
-  // Activa el hook de sincronización en background
-  useOfflineSync();
-
-  useEffect(() => {
-    initStore();
-  }, [initStore]);
-
-  return (
-    <div className="w-full flex flex-col h-[100dvh] relative overflow-hidden">
-      
-      {/* Rutas */}
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/capture" element={<CapturePage />} />
-          <Route path="/debts" element={<DebtsPage />} />
-        </Routes>
-      </div>
-
-      {/* Navegación Inferior (Se oculta en Focus Mode si estamos en Dashboard) */}
-      {!(focusMode && location.pathname === '/') && (
-        <nav className="absolute bottom-0 w-full glass border-t border-white/10 pb-safe pt-2 px-6 flex justify-between items-center z-40 bg-surface/80 backdrop-blur-xl rounded-t-3xl h-20">
-          <NavLink 
-            to="/" 
-            className={({ isActive }) => `flex flex-col items-center justify-center space-y-1 transition-colors w-16 ${isActive ? 'text-primary' : 'text-text-muted hover:text-text'}`}
-          >
-            <Home size={24} />
-            <span className="text-[10px] font-medium">Inicio</span>
-          </NavLink>
-
-          <NavLink 
-            to="/capture" 
-            className={({ isActive }) => `flex flex-col items-center justify-center space-y-1 transition-all -translate-y-4 w-16 ${isActive ? 'scale-110' : 'hover:scale-105'}`}
-          >
-            {({ isActive }) => (
-              <>
-                <div className={`w-14 h-14 rounded-full flex items-center justify-center shadow-xl ${isActive ? 'bg-primary text-white shadow-primary/30' : 'bg-surface border border-white/10 text-primary'}`}>
-                  <PlusCircle size={32} />
-                </div>
-                <span className={`text-[10px] font-medium ${isActive ? 'text-primary' : 'text-text-muted'}`}>Captura</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink 
-            to="/debts" 
-            className={({ isActive }) => `flex flex-col items-center justify-center space-y-1 transition-colors w-16 ${isActive ? 'text-primary' : 'text-text-muted hover:text-text'}`}
-          >
-            <CreditCard size={24} />
-            <span className="text-[10px] font-medium">Deudas</span>
-          </NavLink>
-        </nav>
-      )}
-    </div>
-  );
+function tabClass({ isActive }) {
+  return `flex flex-1 flex-col items-center justify-center gap-1 transition-colors ${isActive ? 'text-warning' : 'text-text-muted hover:text-text'}`
 }
 
-export default App;
+function App() {
+  const initStore = useStore((s) => s.initStore)
+  const initNotes = useNotes((s) => s.initNotes)
+  const storeReady = useStore((s) => s.ready)
+  const notesReady = useNotes((s) => s.ready)
+  const initSaved = useSaved((s) => s.initSaved)
+
+  useReminders()
+  useRecurringReminders()
+
+  useEffect(() => {
+    initStore()
+    initNotes()
+    initSaved()
+  }, [initStore, initNotes, initSaved])
+
+  // Al volver a la app se despejan las tareas hechas hace más de 7 días
+  // (en el iPhone la app puede quedar abierta en memoria varios días).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && useNotes.getState().ready) useNotes.getState().cleanup()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <ReminderBanner />
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        {storeReady && notesReady && (
+          <Routes>
+            <Route path="/" element={<TodayPage />} />
+            <Route path="/dinero" element={<MoneyPage />} />
+            <Route path="/dinero/ingresos" element={<IncomesPage />} />
+            <Route path="/dinero/suscripciones" element={<SubscriptionsPage />} />
+            <Route path="/dinero/fijos" element={<FixedPaymentsPage />} />
+            <Route path="/dinero/deudas" element={<DebtsPage />} />
+            <Route path="/capture" element={<CapturePage />} />
+            <Route path="/guardado" element={<SavedPage />} />
+            <Route path="/ajustes" element={<SettingsPage />} />
+            {/* Direcciones de versiones anteriores */}
+            <Route path="/presupuesto" element={<Navigate to="/dinero" replace />} />
+            <Route path="/debts" element={<Navigate to="/dinero/deudas" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        )}
+      </div>
+
+      <PaymentPrompt />
+
+      <nav
+        aria-label="Navegación principal"
+        className="pb-safe z-40 flex h-20 shrink-0 items-center rounded-t-3xl border-t border-white/10 bg-surface/95 px-3 pt-2 backdrop-blur-xl"
+      >
+        <NavLink to="/" end className={tabClass}>
+          <Leaf size={24} aria-hidden="true" />
+          <span className="text-[11px] font-medium">Hoy</span>
+        </NavLink>
+        <NavLink to="/dinero" className={tabClass}>
+          <Wallet size={24} aria-hidden="true" />
+          <span className="text-[11px] font-medium">Dinero</span>
+        </NavLink>
+        <NavLink to="/capture" className="flex flex-1 -translate-y-4 flex-col items-center justify-center gap-1">
+          {({ isActive }) => (
+            <>
+              <span
+                className={`flex h-14 w-14 items-center justify-center rounded-full border border-white/10 shadow-xl ${
+                  isActive ? 'bg-primary text-white' : 'bg-surface text-warning'
+                }`}
+              >
+                <PlusCircle size={30} aria-hidden="true" />
+              </span>
+              <span className={`text-[11px] font-medium ${isActive ? 'text-warning' : 'text-text-muted'}`}>Registrar</span>
+            </>
+          )}
+        </NavLink>
+        <NavLink to="/guardado" className={tabClass}>
+          <Bookmark size={24} aria-hidden="true" />
+          <span className="text-[11px] font-medium">Guardado</span>
+        </NavLink>
+        <NavLink to="/ajustes" className={tabClass}>
+          <Settings size={24} aria-hidden="true" />
+          <span className="text-[11px] font-medium">Ajustes</span>
+        </NavLink>
+      </nav>
+    </div>
+  )
+}
+
+export default App

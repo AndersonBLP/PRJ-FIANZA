@@ -1,24 +1,23 @@
-import { useStore } from '../store/useStore';
-
-export default function CategorySelector({ onSelect, disabled }) {
-  const categories = useStore((state) => state.categories);
-
+// Cuadrícula de categorías. Tocar una guarda el movimiento (si hay monto).
+// Las posiciones no cambian solas: el orden es el que el usuario fijó.
+export default function CategorySelector({ categories, onSelect, disabled }) {
   return (
-    <div className="flex space-x-4 overflow-x-auto p-4 snap-x hide-scrollbar">
+    <div className="grid grid-cols-4 gap-2">
       {categories.map((cat) => (
         <button
+          type="button"
           key={cat.id}
           onClick={() => onSelect(cat)}
           disabled={disabled}
-          className={`flex flex-col items-center justify-center min-w-[80px] p-3 rounded-2xl transition-all
-            ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/10 active:scale-95 cursor-pointer'}
-            ${cat.type === 'income' ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'}
-            glass snap-center`}
+          aria-label={`${cat.name}${disabled ? '' : ': guardar'}`}
+          className={`flex h-14 short:h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl bg-white/5 px-1 transition-all ${
+            disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:bg-white/10 active:scale-95'
+          }`}
         >
-          <span className="text-3xl mb-2">{cat.icon}</span>
-          <span className="text-xs font-medium text-text">{cat.name}</span>
+          <span className="text-xl leading-none" aria-hidden="true">{cat.icon}</span>
+          <span className="w-full truncate text-center text-[11px] font-medium text-text">{cat.name}</span>
         </button>
       ))}
     </div>
-  );
+  )
 }

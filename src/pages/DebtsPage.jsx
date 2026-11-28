@@ -1,9 +1,29 @@
 import { useState } from 'react';
 import { useStore } from '../store/useStore';
 import { Calculator, Plus, HandCoins } from 'lucide-react';
+import Money from '../components/Money';
+import PrivacyToggle from '../components/PrivacyToggle';
+import Segmented from '../components/Segmented';
+import { Link } from 'react-router-dom';
+import { ChevronLeft, Pencil } from 'lucide-react';
+import { localDateStr } from '../lib/dates';
+
+const KINDS = [
+  { value: 'loan', label: 'Préstamo' },
+  { value: 'card', label: 'Tarjeta' },
+  { value: 'other', label: 'Otra' },
+];
+const KIND_NAME = { loan: 'Préstamo', card: 'Tarjeta', other: 'Deuda' };
+const EMPTY_DEBT = { kind: 'loan', name: '', balance: '', annual_interest_rate: '', min_payment: '', due_date: '' };
+
+// Cuotas que faltan (aproximado, sin contar intereses): 155,000 / 7,750 = 20.
+const remainingInstallments = (debt) =>
+  Number(debt.min_payment) > 0 ? Math.ceil(Number(debt.balance) / Number(debt.min_payment)) : null;
 
 export default function DebtsPage() {
-  const { debts, addDebt, payDebt } = useStore();
+  const { debts, addDebt, payDebt, updateDebt } = useStore();
+  const [editingId, setEditingId] = useState(null);
+  const hidden = useStore((s) => s.settings.hideAmounts);
   const [showSim, setShowSim] = useState(false);
   const [showNewDebt, setShowNewDebt] = useState(false);
   const [showPayDebt, setShowPayDebt] = useState(false);
@@ -12,21 +32,42 @@ export default function DebtsPage() {
   const [extraPayment, setExtraPayment] = useState(0);
 
   // Estados modales
-  const [newDebtData, setNewDebtData] = useState({ name: '', balance: '', annual_interest_rate: '', min_payment: '', due_date: '' });
-  const [payData, setPayData] = useState({ amount: '', date: new Date().toISOString().split('T')[0] });
+  const [newDebtData, setNewDebtData] = useState(EMPTY_DEBT);
+  const [payData, setPayData] = useState({ amount: '', date: localDateStr() });
 
   const handleAddDebt = (e) => {
     e.preventDefault();
     if (!newDebtData.name || !newDebtData.balance) return;
-    addDebt({
+    const save = (data) => (editingId ? updateDebt(editingId, data) : addDebt(data));
+    save({
+      kind: newDebtData.kind,
       name: newDebtData.name,
       balance: parseFloat(newDebtData.balance) || 0,
       annual_interest_rate: parseFloat(newDebtData.annual_interest_rate) || 0,
       min_payment: parseFloat(newDebtData.min_payment) || 0,
-      due_date: parseInt(newDebtData.due_date) || 1
+      due_date: parseInt(newDebtData.due_date) || null
     });
+    closeDebtForm();
+  };
+
+  const closeDebtForm = () => {
     setShowNewDebt(false);
-    setNewDebtData({ name: '', balance: '', annual_interest_rate: '', min_payment: '', due_date: '' });
+    setEditingId(null);
+    setNewDebtData(EMPTY_DEBT);
+  };
+
+  // Abre el mismo formulario con los datos de la deuda (para ponerle día de pago, por ejemplo).
+  const openEdit = (debt) => {
+    setEditingId(debt.id);
+    setNewDebtData({
+      kind: debt.kind ?? 'other',
+      name: debt.name ?? '',
+      balance: String(debt.balance ?? ''),
+      annual_interest_rate: debt.annual_interest_rate ? String(debt.annual_interest_rate) : '',
+      min_payment: debt.min_payment ? String(debt.min_payment) : '',
+      due_date: debt.due_date ? String(debt.due_date) : '',
+    });
+    setShowNewDebt(true);
   };
 
   const handlePayDebt = (e) => {
@@ -34,7 +75,7 @@ export default function DebtsPage() {
     if (!payData.amount || payData.amount <= 0) return;
     payDebt(selectedDebt.id, parseFloat(payData.amount), payData.date);
     setShowPayDebt(false);
-    setPayData({ amount: '', date: new Date().toISOString().split('T')[0] });
+    setPayData({ amount: '', date: localDateStr() });
   };
 
   const calculateSim = (debt, extra) => {
@@ -74,15 +115,22 @@ export default function DebtsPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col p-6 pb-24 overflow-y-auto relative">
+    <main className="flex-1 flex flex-col p-6 pb-10 overflow-y-auto relative">
+      <Link to="/dinero" className="-ml-2 mb-1 flex min-h-10 w-fit items-center gap-0.5 rounded-lg pr-2 text-sm text-text-muted hover:text-text">
+        <ChevronLeft size={18} aria-hidden="true" /> Dinero
+      </Link>
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-text">Gestor de Deudas</h1>
-        <button 
-          onClick={() => setShowNewDebt(true)}
-          className="text-success hover:text-success/80 transition-colors p-2 glass rounded-full"
-        >
-          <Plus size={20} />
-        </button>
+        <h1 className="text-2xl font-semibold text-text">Deudas y préstamos</h1>
+        <div className="flex items-center gap-1">
+          <PrivacyToggle />
+          <button 
+            onClick={() => setShowNewDebt(true)}
+            aria-label="Agregar deuda"
+            className="flex h-11 w-11 items-center justify-center text-success hover:text-success/80 transition-colors glass rounded-full"
+          >
+            <Plus size={20} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="space-y-4">
@@ -93,17 +141,37 @@ export default function DebtsPage() {
               onClick={() => { setSelectedDebt(debt); setExtraPayment(0); setShowSim(true); }}
             >
               <div className="flex justify-between items-start mb-2">
-                <h3 className="font-bold text-lg text-text">{debt.name}</h3>
-                <p className="text-danger font-bold text-lg">RD$ {debt.balance.toLocaleString('es-DO')}</p>
+                <div>
+                  <h3 className="font-bold text-lg text-text">{debt.name}</h3>
+                  <p className="text-xs text-text-muted">{KIND_NAME[debt.kind] ?? 'Deuda'}{debt.due_date ? ` · paga el día ${debt.due_date}` : ''}</p>
+                </div>
+                <p className="text-danger font-bold text-lg"><Money value={debt.balance} hidden={hidden} /></p>
               </div>
               <div className="flex justify-between text-sm text-text-muted mb-4">
-                <span>Mínimo: RD$ {debt.min_payment}</span>
-                <span>Tasa: {debt.annual_interest_rate}%</span>
+                <span>{debt.kind === 'loan' ? 'Cuota' : 'Mínimo'}: <Money value={Number(debt.min_payment)} hidden={hidden} /></span>
+                {debt.kind === 'loan' && remainingInstallments(debt) !== null
+                  ? <span>≈ {remainingInstallments(debt)} cuotas restantes</span>
+                  : <span>Tasa: {debt.annual_interest_rate}%</span>}
               </div>
             </div>
             
             {/* Botón Registrar Pago separado */}
-            <div className="pt-3 border-t border-white/5 flex justify-end">
+            <div className="pt-3 border-t border-white/5 flex items-center justify-end gap-2">
+              {!debt.due_date && (
+                <span className="mr-auto text-xs text-text-muted">Sin día de pago</span>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openEdit(debt);
+                }}
+                aria-label={`Editar ${debt.name}`}
+                className="flex min-h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-text-muted hover:bg-white/10 hover:text-text"
+              >
+                <Pencil size={15} aria-hidden="true" />
+                <span>Editar</span>
+              </button>
               <button 
                 onClick={(e) => {
                   e.stopPropagation();
@@ -171,34 +239,46 @@ export default function DebtsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="w-full max-w-sm glass bg-surface/90 p-6 rounded-3xl border border-white/10 shadow-2xl animate-fade-in">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold">Nueva Deuda</h2>
-              <button onClick={() => setShowNewDebt(false)} className="text-text-muted hover:text-white">✕</button>
+              <h2 className="text-xl font-bold">{editingId ? 'Editar' : 'Nueva deuda o préstamo'}</h2>
+              <button onClick={closeDebtForm} aria-label="Cerrar" className="text-text-muted hover:text-white">✕</button>
             </div>
             <form onSubmit={handleAddDebt} className="space-y-3">
+              <Segmented label="Tipo de deuda" options={KINDS} value={newDebtData.kind} onChange={(kind) => setNewDebtData({ ...newDebtData, kind })} />
               <input 
-                type="text" required placeholder="Nombre (ej. Tarjeta de Crédito)" 
+                type="text" required aria-label="Nombre" placeholder={newDebtData.kind === 'loan' ? 'Nombre (ej. Préstamo del carro)' : 'Nombre (ej. Tarjeta de crédito)'} 
                 className="w-full bg-black/30 border border-white/10 rounded-xl p-3 text-white"
                 value={newDebtData.name} onChange={e => setNewDebtData({...newDebtData, name: e.target.value})}
               />
               <input 
-                type="number" required placeholder="Balance Total (RD$)" 
+                type="number" required aria-label="Saldo pendiente" placeholder={newDebtData.kind === 'loan' ? 'Lo que falta por pagar (RD$)' : 'Balance total (RD$)'} 
                 className="w-full bg-black/30 border border-white/10 rounded-xl p-3 text-white"
                 value={newDebtData.balance} onChange={e => setNewDebtData({...newDebtData, balance: e.target.value})}
               />
               <div className="flex space-x-3">
                 <input 
-                  type="number" step="0.1" placeholder="Tasa % (Anual)" 
+                  type="number" step="0.1" aria-label="Tasa anual" placeholder="Tasa % anual (opcional)" 
                   className="w-1/2 bg-black/30 border border-white/10 rounded-xl p-3 text-white"
                   value={newDebtData.annual_interest_rate} onChange={e => setNewDebtData({...newDebtData, annual_interest_rate: e.target.value})}
                 />
                 <input 
-                  type="number" placeholder="Pago Mínimo" 
+                  type="number" step="any" aria-label={newDebtData.kind === 'loan' ? 'Cuota mensual' : 'Pago mínimo'} placeholder={newDebtData.kind === 'loan' ? 'Cuota mensual' : 'Pago mínimo'} 
                   className="w-1/2 bg-black/30 border border-white/10 rounded-xl p-3 text-white"
                   value={newDebtData.min_payment} onChange={e => setNewDebtData({...newDebtData, min_payment: e.target.value})}
                 />
               </div>
+              <select
+                aria-label="Día de pago"
+                className="w-full bg-black/30 border border-white/10 rounded-xl p-3 text-white"
+                value={newDebtData.due_date} onChange={e => setNewDebtData({...newDebtData, due_date: e.target.value})}
+              >
+                <option value="">Día de pago (para recordártelo)</option>
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Se paga el día {d}</option>)}
+              </select>
+              {newDebtData.kind === 'loan' && parseFloat(newDebtData.balance) > 0 && parseFloat(newDebtData.min_payment) > 0 && (
+                <p className="text-sm text-text-muted">≈ {Math.ceil(parseFloat(newDebtData.balance) / parseFloat(newDebtData.min_payment))} cuotas restantes. Te recuerdo cada una y, al pagarla, baja el saldo.</p>
+              )}
               <button type="submit" className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-xl mt-4 transition-colors">
-                Guardar Deuda
+                Guardar
               </button>
             </form>
           </div>
@@ -271,6 +351,6 @@ export default function DebtsPage() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

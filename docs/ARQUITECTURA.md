@@ -137,41 +137,50 @@ de más de 30 días se eliminan del todo (`expireNotes` en `lib/notes.js`).
 La barra semanal compara el límite diario actual con un ritmo parejo (`presupuesto / días del ciclo`):
 ≥ 60 % sereno (salvia), 30-60 % con calma (ámbar), menos tiende a gris cálido. Nunca rojo.
 
-## Paso 2 (propuesto): sincronización y avisos con la app cerrada
+## Paso 2 (hecho): cuenta, sincronización y avisos con la app cerrada
 
-Motivo: hoy `/api/sync` solo envía datos a Supabase, nunca los descarga, y usa la clave `anon`
-sin login ni RLS (cualquiera con la URL puede escribir). Se reemplaza por:
+Sigue siendo local-first: la app funciona sin internet y la nube solo sincroniza en segundo plano.
 
-1. Supabase Auth (enlace mágico por correo, un solo usuario).
-2. Tablas con RLS (`user_id = auth.uid()`), cliente que sube cambios y baja los de `updated_at` mayor.
-3. Web Push (VAPID) con una Edge Function programada con `pg_cron`: envía la notificación a la hora
-   exacta aunque la app esté cerrada. En iPhone requiere la app instalada (iOS 16.4 o más).
-
-Esquema base (se ajusta al implementar):
-
-```sql
-create table notes (
-  id uuid primary key,
-  user_id uuid not null default auth.uid() references auth.users,
-  text text not null,
-  due_at timestamptz, has_time boolean not null default false,
-  done boolean not null default false, done_at timestamptz,
-  notified_at timestamptz, ack_at timestamptz,
-  created_at timestamptz not null, updated_at timestamptz not null, deleted_at timestamptz
-);
-alter table notes enable row level security;
-create policy "solo el dueño" on notes for all using (user_id = auth.uid()) with check (user_id = auth.uid());
--- Igual para transactions, debts y subscriptions.
-
-create table push_subscriptions (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users,
-  endpoint text not null unique, keys jsonb not null
-);
-alter table push_subscriptions enable row level security;
-create policy "solo el dueño" on push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+```
+Dispositivo (PC / iPhone)                          Supabase (gratis)
+IndexedDB  ── motor de sincronización ──────────►  records (todas las colecciones, RLS)
+(fuente de verdad) ◄──── gana el cambio más nuevo  Storage "media" (fotos y audios, carpeta por usuario)
+Service worker ◄──── Web Push ◄─ send-reminders ◄─ pg_cron (cada minuto)
 ```
 
+- **Inicio de sesión:** correo y código (OTP). Sin contraseñas ni enlaces, porque en iPhone la app
+  instalada y Safari no comparten sesión.
+- **Datos (`lib/cloud/syncEngine.js`):** una tabla `records(user_id, collection, id, data, updated_at,
+  deleted_at, server_updated_at)`. El motor es lógica pura con adaptadores y se prueba con dos
+  dispositivos simulados (conflictos, borrados, cortes de red). Cómo decide:
+  - recuerda una huella de cada elemento ya sincronizado: lo que cambió se sube y lo que
+    desapareció se sube como borrado (las pantallas no tienen que avisar nada);
+  - baja primero lo nuevo (por la hora del servidor) y sube después; en un conflicto gana el
+    `updated_at` más reciente, y quien borra y edita a la vez se resuelve igual;
+  - si algo falla a medias, no marca como subido lo que no se subió.
+- **Registros automáticos sin duplicados:** el cobro de una suscripción y el recordatorio de un
+  pago fijo o cuota tienen id determinista (`sub-<id>-<mes>`, `rec-...`), así que el iPhone y la
+  PC que los crean a la vez terminan con uno solo.
+- **Presupuesto y ajustes compartidos** (`lib/cloud/meta.js`): viajan como `meta/budget` y
+  `meta/settings` con fecha de cambio. Un dispositivo nuevo, con valores de fábrica, nunca pisa lo
+  que ya está en la nube. Ocultar montos y similares son personales de cada dispositivo.
+- **Fotos y audios (`lib/cloud/mediaSyncCore.js`):** van al bucket privado `media/<usuario>/<id>`;
+  cada dispositivo sube lo suyo y baja lo que le falta.
+- **Cuándo sincroniza:** a los 2,5 s de un cambio local, al volver a la app, al recuperar internet
+  y cada 45 s con la app abierta. Los cambios del otro dispositivo llegan en menos de un minuto.
+- **Avisos con la app cerrada:** cada dispositivo guarda su suscripción en `push_subscriptions`.
+  `pg_cron` llama cada minuto a la función `send-reminders`, que busca notas vencidas
+  (`due_reminders`), registra el envío en `push_log` (evita repetirlo) y manda el Web Push.
+  El service worker siempre muestra la notificación (iPhone y Chrome lo exigen) y usa el id de la
+  nota como `tag` para no duplicar.
+- **Seguridad:** RLS en todas las tablas (`user_id = auth.uid()`), funciones de servidor sin acceso
+  desde la app, carpeta de fotos separada por usuario. En el navegador solo viven la URL y la
+  publishable key. "Probar la conexión" (Ajustes) verifica todo esto de un toque.
+- **En desarrollo la nube está apagada** (`VITE_CLOUD_IN_DEV=1` para probarla) para que los datos
+  de ejemplo del simulador nunca lleguen a tu cuenta.
+
+Límites conocidos: los archivos de notas borradas de Guardado se quedan en el bucket; no hay
+sincronización en vivo (se consulta cada 45 s); el borrado de una cuenta no se hace desde la app.
 ## Pruebas
 
 - `npm test`: 41 pruebas de la lógica pura (fechas en español, grupos de notas, recordatorios,

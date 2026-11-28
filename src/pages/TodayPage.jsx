@@ -14,6 +14,7 @@ import NoteRow from '../components/NoteRow'
 import BudgetGlance from '../components/BudgetGlance'
 import IncomeCheck from '../components/IncomeCheck'
 import NotificationNudge from '../components/NotificationNudge'
+import CloudNudge from '../components/CloudNudge'
 import PrivacyToggle from '../components/PrivacyToggle'
 import Money from '../components/Money'
 import Toast from '../components/Toast'
@@ -149,6 +150,7 @@ export default function TodayPage() {
 
       <IncomeCheck onDone={show} />
 
+      <CloudNudge />
       <NotificationNudge hasReminders={hasOpenReminders} />
       <BudgetGlance />
 

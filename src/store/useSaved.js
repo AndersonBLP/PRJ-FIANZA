@@ -33,6 +33,15 @@ export const useSaved = create((set, get) => {
     restoreItem: (id) => patch(id, { deleted_at: null }),
     setItems: (items) => commit(items),
 
+    // Cambios que llegan de la nube (otro dispositivo): se mezclan sin tocar el resto.
+    // Devuelve la promesa del guardado: el avance de la sincronización espera a que termine.
+    mergeCloud: (upserts, removed) => {
+      const byId = new Map(get().items.map((i) => [i.id, i]))
+      for (const id of removed) byId.delete(id)
+      for (const item of upserts) byId.set(item.id, item)
+      return commit([...byId.values()])
+    },
+
     initSaved: () => {
       initPromise ??= (async () => {
         const stored = await load(KEYS.saved, [])

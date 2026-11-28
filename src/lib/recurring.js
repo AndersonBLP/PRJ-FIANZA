@@ -40,17 +40,20 @@ export function recurringNotesToCreate({ fixedPayments, debts, transactions, not
       const key = localDateStr(date)
       if (notes.some((n) => n[source.field] === source.id && n.occurrence === key)) continue
       const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), reminderHour, 0)
-      created.push(
-        createNote(
+      // Mismo id y misma fecha de creación en todos los dispositivos: si el iPhone y la PC lo crean
+      // a la vez, al sincronizar queda uno solo. Cualquier cambio real del usuario es más reciente.
+      const stamp = `${key}T00:00:00.000Z`
+      const note = createNote(
           {
+            id: `rec-${source.field}-${source.id}-${key}`,
             text: source.text,
             dueAt: due.toISOString(),
             hasTime: false,
             extra: { [source.field]: source.id, occurrence: key, amount: source.amount || null, category_id: source.category_id },
           },
           now,
-        ),
-      )
+        )
+      created.push({ ...note, created_at: stamp, updated_at: stamp })
     }
   }
   return created

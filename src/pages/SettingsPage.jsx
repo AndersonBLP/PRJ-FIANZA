@@ -10,6 +10,7 @@ import { useToast } from '../hooks/useToast'
 import { buildBackup, mergeBackup, parseBackup, saveBackupFile } from '../lib/backup'
 import { isPersisted, requestPersistence } from '../lib/storage'
 import { isIOS, isStandalone, notificationsSupported, permissionState, requestPermission } from '../lib/notify'
+import CloudCard from '../components/CloudCard'
 import Toast from '../components/Toast'
 
 const INPUT =
@@ -124,6 +125,8 @@ export default function SettingsPage() {
       <header className="px-1">
         <h1 className="text-2xl font-semibold text-text">Ajustes</h1>
       </header>
+
+      <CloudCard onMessage={show} />
 
       <Link to="/dinero" className="glass flex min-h-14 items-center gap-3 rounded-3xl px-5 text-sm text-text hover:bg-white/[0.03]">
         <span className="flex-1">Presupuesto, ingresos fijos y suscripciones</span>

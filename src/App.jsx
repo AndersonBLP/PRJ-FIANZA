@@ -6,6 +6,7 @@ import { useNotes } from './store/useNotes'
 import { useSaved } from './store/useSaved'
 import { useReminders } from './hooks/useReminders'
 import { useRecurringReminders } from './hooks/useRecurringReminders'
+import { useCloudSync } from './hooks/useCloudSync'
 import ReminderBanner from './components/ReminderBanner'
 import PaymentPrompt from './components/PaymentPrompt'
 import TodayPage from './pages/TodayPage'
@@ -31,6 +32,7 @@ function App() {
 
   useReminders()
   useRecurringReminders()
+  useCloudSync()
 
   useEffect(() => {
     initStore()

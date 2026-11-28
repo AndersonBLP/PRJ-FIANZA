@@ -49,6 +49,15 @@ export const useNotes = create((set, get) => {
 
     setNotes: (notes) => commit(notes),
 
+    // Cambios que llegan de la nube (otro dispositivo): se mezclan sin tocar el resto.
+    // Devuelve la promesa del guardado: el avance de la sincronización espera a que termine.
+    mergeCloud: (upserts, removed) => {
+      const byId = new Map(get().notes.map((n) => [n.id, n]))
+      for (const id of removed) byId.delete(id)
+      for (const note of upserts) byId.set(note.id, note)
+      return commit([...byId.values()])
+    },
+
     // Agrega varias notas ya creadas (recordatorios de pagos fijos y cuotas).
     addNotes: (list) => {
       if (list.length > 0) commit([...list, ...get().notes])

@@ -18,6 +18,7 @@ export const KEYS = {
   incomes: 'incomes',
   fixedPayments: 'fixed_payments',
   saved: 'saved',
+  cloudState: 'cloud_state', // avance de la sincronización de este dispositivo (no se sincroniza)
 }
 
 // Avisa a las otras pestañas (o marcos del simulador) cuando algo cambia, para que

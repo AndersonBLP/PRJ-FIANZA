@@ -13,12 +13,13 @@ import { addDays, startOfDay } from './dates.js'
 
 // "extra" guarda datos opcionales de la nota: amount (pago planeado), category_id,
 // fixed_id / debt_id + occurrence (recordatorios de pagos fijos y cuotas).
-export function createNote({ text, dueAt = null, hasTime = false, extra = {} }, now = new Date()) {
+// id: solo para recordatorios automáticos, que deben tener el mismo id en todos los dispositivos.
+export function createNote({ id, text, dueAt = null, hasTime = false, extra = {} }, now = new Date()) {
   const iso = now.toISOString()
   // Si el usuario escribe una fecha que ya pasó, no tiene sentido avisarle de inmediato.
   const alreadyPast = dueAt !== null && new Date(dueAt) <= now
   return {
-    id: uuidv4(),
+    id: id ?? uuidv4(),
     text,
     due_at: dueAt,
     has_time: Boolean(hasTime),

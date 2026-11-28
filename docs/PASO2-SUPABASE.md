@@ -20,22 +20,25 @@ Tiempo: unos 20 minutos. Todo en planes gratuitos.
 ## C. Inicio de sesión con código (no con enlace)
 
 En el iPhone, la app instalada y Safari guardan sesiones por separado: un enlace mágico abriría
-Safari y la app seguiría sin sesión. Por eso se entra con un **código de 6 dígitos**.
+Safari y la app seguiría sin sesión. Por eso se entra con un **código** que llega al correo.
 
 1. **Authentication → Sign In / Providers → Email**: déjalo activado, sin cambiar nada más.
-2. **Authentication → Emails → Templates → Magic Link**: cambia el contenido por:
+2. **Authentication → Emails → Templates**: cambia el contenido de **las dos** plantillas,
+   **Confirm signup** (la que recibe un correo nuevo, tu primera vez) y **Magic Link** (las siguientes
+   veces), por:
 
    ```html
    <h2>Tu código para entrar a Fianza</h2>
    <p style="font-size:28px;letter-spacing:6px"><strong>{{ .Token }}</strong></p>
    <p>Vence en 1 hora. Si no lo pediste, ignora este correo.</p>
    ```
-3. **Authentication → URL Configuration → Site URL**: la dirección de Vercel (paso E), por ejemplo
-   `https://fianza.vercel.app`.
+3. **Authentication → URL Configuration → Site URL**: la dirección de Vercel (paso E). Con códigos no
+   se usa, pero conviene dejarla bien.
+
+El código tiene 6 u 8 dígitos según la configuración del proyecto; la app acepta ambos.
 
 Límite del correo gratis de Supabase: pocos correos por hora. Alcanza de sobra para entrar en
 tu iPhone y tu PC (la sesión dura semanas).
-
 ## D. Avisos con la app cerrada
 
 1. Genera las claves VAPID en tu PC (PowerShell, en la carpeta del proyecto):
@@ -83,6 +86,8 @@ tu iPhone y tu PC (la sesión dura semanas).
 
 ## F. Cuando ya entraste desde la app
 
+Primero entra una vez desde el iPhone o la PC con el código. Después:
+
 **Authentication → Sign In / Providers → Allow new users to sign up**: desactívalo.
 Así nadie más puede crear cuentas en tu proyecto.
 
@@ -91,3 +96,21 @@ Así nadie más puede crear cuentas en tu proyecto.
 Las tablas viejas (`transactions`, `debts`, `subscriptions`) no tienen reglas de acceso: con la
 clave que estaba en `.env` (y en el historial de GitHub) cualquiera puede leerlas o escribirlas.
 Si tienen datos que quieres, exporta un CSV desde **Table Editor**; después **pausa o borra** ese proyecto.
+
+## H. Comprobar que todo quedó bien
+
+Con la app publicada y habiendo entrado: **Ajustes → Cuenta y sincronización → Probar la conexión**.
+Revisa 7 cosas y cada una sale con una marca. Si alguna falla, copia el texto que muestra y pásamelo.
+
+| Prueba | Qué comprueba |
+|---|---|
+| Sesión | que la cuenta está activa |
+| Guardar y leer datos | la tabla y la función de sincronización |
+| Fotos y audios (tu carpeta) | subir, bajar y borrar en tu carpeta privada |
+| Carpeta ajena bloqueada | que nadie puede escribir en la carpeta de otra cuenta |
+| Tabla de dispositivos | los permisos de los avisos |
+| Función de avisos | que `send-reminders` está publicada y protegida |
+| Clave de avisos | que `VITE_VAPID_PUBLIC_KEY` llegó a la app |
+
+Después, en el iPhone (abierto desde el ícono de la pantalla de inicio): **Activar avisos aquí**, crea
+una nota con aviso "en 2 minutos", cierra la app por completo y espera.

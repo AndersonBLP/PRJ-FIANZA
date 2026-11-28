@@ -1,6 +1,6 @@
 // Service worker de Fianza: abre la app sin conexión y muestra las notificaciones.
 // Los datos NO pasan por aquí: viven en IndexedDB, dentro de la app.
-const CACHE = 'fianza-v1'
+const CACHE = 'fianza-v2'
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -52,6 +52,25 @@ async function staleWhileRevalidate(request) {
     .catch(() => null)
   return cached || (await network) || Response.error()
 }
+
+// Aviso del servidor con la app cerrada (Web Push). Siempre se muestra algo: iPhone y Chrome
+// lo exigen, y si no se cumple pueden cancelar los avisos. "tag" evita duplicados del mismo recordatorio.
+self.addEventListener('push', (event) => {
+  let payload
+  try {
+    payload = event.data ? event.data.json() : {}
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'Un recordatorio amable', {
+      body: payload.body || '',
+      tag: payload.tag || undefined,
+      icon: '/icons/icon-192.png',
+      data: { url: payload.url || '/' },
+    }),
+  )
+})
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()

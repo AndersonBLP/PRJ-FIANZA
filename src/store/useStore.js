@@ -6,6 +6,8 @@ import { localDateStr } from '../lib/dates.js'
 import { CATEGORIES, DEFAULT_PINNED, MAX_PINNED } from '../lib/categories.js'
 import { debtCategory } from '../lib/plan.js'
 import { tomorrowKey } from '../lib/incomes.js'
+import { SHARED_KEYS } from '../lib/cloud/meta.js'
+import { stableStringify } from '../lib/cloud/syncEngine.js'
 
 export const DEFAULT_SETTINGS = {
   hideAmounts: true, // modo calma por defecto
@@ -15,6 +17,8 @@ export const DEFAULT_SETTINGS = {
   budgetCycle: 'biweekly', // sin ingresos fijos: 'biweekly' (1 y 16) o 'monthly'
   payday: 1, // día de cobro si el ciclo manual es mensual
   pinnedCategories: DEFAULT_PINNED, // las 8 categorías fijas de Registrar
+  cloudNudgeDismissed: false, // este dispositivo: ya no invitar a entrar
+  pushOptIn: false, // este dispositivo: quiere avisos con la app cerrada
 }
 
 // Colecciones guardadas como listas en IndexedDB: nombre en el estado -> clave.
@@ -32,7 +36,7 @@ const nowIso = () => new Date().toISOString()
 export const useStore = create((set, get) => {
   const setList = (name, list) => {
     set(name === 'transactions' ? { transactions: list, balance: computeBalance(list) } : { [name]: list })
-    save(LISTS[name], list)
+    return save(LISTS[name], list)
   }
   const setTransactions = (list) => setList('transactions', list)
   const updateIn = (name, id, changes) =>
@@ -57,7 +61,11 @@ export const useStore = create((set, get) => {
     categories: CATEGORIES,
 
     updateSettings: (patch) => {
-      const settings = { ...get().settings, ...patch }
+      // Los ajustes compartidos (ciclo, favoritas, hora de avisos) llevan su fecha de cambio
+      // para que, entre dispositivos, gane el más reciente.
+      const current = get().settings
+      const sharedChanged = SHARED_KEYS.some((key) => key in patch && stableStringify(patch[key]) !== stableStringify(current[key]))
+      const settings = { ...current, ...patch, ...(sharedChanged ? { sharedUpdatedAt: nowIso() } : {}) }
       set({ settings })
       save(KEYS.settings, settings)
     },
@@ -79,6 +87,29 @@ export const useStore = create((set, get) => {
     setBudget: (amount) => {
       set({ budget: amount })
       save(KEYS.budget, amount)
+      get().updateSettings({ budgetUpdatedAt: nowIso() })
+    },
+
+    // Presupuesto y ajustes que llegan de la nube: se guardan con la fecha original, sin volver a subirlos.
+    applyCloudMeta: (patch) => {
+      const settings = { ...get().settings, ...patch.settings }
+      set({ settings })
+      const saves = [save(KEYS.settings, settings)]
+      if (patch.budget !== undefined) {
+        set({ budget: patch.budget })
+        saves.push(save(KEYS.budget, patch.budget))
+      }
+      return Promise.all(saves)
+    },
+
+    // Cambios de una colección que llegan de la nube (otro dispositivo).
+    mergeCloud: (name, upserts, removed) => {
+      const byId = new Map(get()[name].map((item) => [item.id, item]))
+      for (const id of removed) byId.delete(id)
+      for (const item of upserts) byId.set(item.id, item)
+      let list = [...byId.values()]
+      if (name === 'transactions') list = list.sort((a, b) => b.date.localeCompare(a.date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+      return setList(name, list)
     },
 
     // ---------- Movimientos
@@ -225,16 +256,19 @@ export const useStore = create((set, get) => {
         const subscriptions = savedSubs.map((sub) => {
           if (sub.day_of_month <= today.getDate() && sub.last_processed !== monthKey) {
             const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()
+            // Mismo id y mismos datos en todos los dispositivos: si el iPhone y la PC lo crean a la vez,
+            // al sincronizar queda un solo cobro.
+            const chargeDate = localDateStr(new Date(today.getFullYear(), today.getMonth(), Math.min(sub.day_of_month, lastDay)))
             transactions.unshift({
-              id: uuidv4(),
+              id: `sub-${sub.id}-${monthKey}`,
               amount: parseFloat(sub.amount),
               type: 'expense',
               category_id: sub.category_id,
-              date: localDateStr(new Date(today.getFullYear(), today.getMonth(), Math.min(sub.day_of_month, lastDay))),
+              date: chargeDate,
               note: `Suscripción: ${sub.name}`,
               subscription_id: sub.id,
               is_synced: false,
-              created_at: nowIso(),
+              created_at: `T12:00:00.000Z`,
             })
             changed = true
             return { ...sub, last_processed: monthKey }
